@@ -386,9 +386,8 @@
         var root = document.documentElement;
         if (!root.classList.contains("dots-anim")) return;
         var img = document.querySelector(".portrait");
-        var done = function () { root.classList.remove("dots-anim"); };
         var data = new Image();
-        data.onerror = done;
+        data.onerror = function () { root.classList.remove("dots-anim"); };
         data.onload = function () {
           var n = data.width, c = document.createElement("canvas");
           c.width = n; c.height = 2 * n;
@@ -415,9 +414,8 @@
             var s = 1.5; p -= 1;
             return 1 + (s + 1) * p * p * p + s * p * p;
           }
-          function frame(now) {
-            if (t0 === undefined) t0 = now;
-            var t = now - t0, dpr = window.devicePixelRatio || 1;
+          function draw(t) {
+            var dpr = window.devicePixelRatio || 1;
             var w = img.clientWidth, h = img.clientHeight;
             if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
             var cell = canvas.width / n;
@@ -431,8 +429,15 @@
               ctx.arc(d.x * canvas.width, d.y * canvas.height, r, 0, 2 * Math.PI);
               ctx.fill();
             }
+          }
+          // The canvas stays as the final portrait (the img only keeps the layout and alt text):
+          // swapping back to the PNG would visibly flick, since it is rendered differently.
+          function frame(now) {
+            if (t0 === undefined) t0 = now;
+            var t = now - t0;
+            draw(t);
             if (t < end) requestAnimationFrame(frame);
-            else { done(); canvas.remove(); }
+            else window.addEventListener("resize", function () { draw(Infinity); });
           }
           var start = function () { requestAnimationFrame(frame); };
           img.complete ? start() : img.addEventListener("load", start);
