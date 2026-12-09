@@ -71,15 +71,34 @@
       max-height: 15em;
     }
 
+    .portrait-wrap {
+      position: relative;
+      display: inline-block;
+    }
+
+    .portrait-wrap canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .dots-anim .portrait {
+      visibility: hidden;
+    }
+
     .btn {
       margin: 5px;
     }
   </style>
+  <script>
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("dots-anim");
+  </script>
   <body>
     <div class="container text-center">
       <div class="row align-items-center justify-content-center" style="margin-top: 4em">
         <div class="col-md-4 col-lg-3">
-          <img src="moi-halftone.png" class="img-fluid portrait" alt="Portrait of Geert-Jan Huizing" />
+          <span class="portrait-wrap"><img src="moi-halftone.png" class="img-fluid portrait" alt="Portrait of Geert-Jan Huizing" /></span>
         </div>
         <div class="col-md-8 col-lg-6 intro ps-md-4 ps-lg-5">
           <!-- Title -->
@@ -359,5 +378,67 @@
       integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL"
       crossorigin="anonymous"
     ></script>
+    <script>
+      // Portrait intro: the halftone dots grow from nothing, left side first and fastest,
+      // so a straight wave sweeps across. moi-dots.png holds the dot grid: the top half is
+      // each dot's color, the bottom half its radius (gray / 255 * 0.75 cell widths).
+      (function () {
+        var root = document.documentElement;
+        if (!root.classList.contains("dots-anim")) return;
+        var img = document.querySelector(".portrait");
+        var done = function () { root.classList.remove("dots-anim"); };
+        var data = new Image();
+        data.onerror = done;
+        data.onload = function () {
+          var n = data.width, c = document.createElement("canvas");
+          c.width = n; c.height = 2 * n;
+          var g = c.getContext("2d", { willReadFrequently: true });
+          g.drawImage(data, 0, 0);
+          var px = g.getImageData(0, 0, n, 2 * n).data, dots = [];
+          for (var j = 0; j < n; j++) for (var i = 0; i < n; i++) {
+            var k = 4 * (j * n + i), r = px[k + 4 * n * n] / 255 * 0.75;
+            if (!r) continue;
+            var x = (i + 0.5) / n, y = (j + 0.5) / n;
+            dots.push({
+              x: x, y: y, r: r,
+              color: "rgb(" + px[k] + "," + px[k + 1] + "," + px[k + 2] + ")",
+              delay: 750 * Math.pow(x, 1.2),
+              dur: 350 + 650 * x
+            });
+          }
+          var canvas = document.createElement("canvas");
+          canvas.setAttribute("aria-hidden", "true");
+          img.parentNode.appendChild(canvas);
+          var ctx = canvas.getContext("2d"), end = 0, t0;
+          dots.forEach(function (d) { end = Math.max(end, d.delay + d.dur); });
+          function grow(p) { // ease-out with a little overshoot
+            var s = 1.5; p -= 1;
+            return 1 + (s + 1) * p * p * p + s * p * p;
+          }
+          function frame(now) {
+            if (t0 === undefined) t0 = now;
+            var t = now - t0, dpr = window.devicePixelRatio || 1;
+            var w = img.clientWidth, h = img.clientHeight;
+            if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+            var cell = canvas.width / n;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for (var q = 0; q < dots.length; q++) {
+              var d = dots[q], p = (t - d.delay) / d.dur;
+              if (p <= 0) continue;
+              var r = d.r * cell * (p >= 1 ? 1 : grow(p));
+              ctx.fillStyle = d.color;
+              ctx.beginPath();
+              ctx.arc(d.x * canvas.width, d.y * canvas.height, r, 0, 2 * Math.PI);
+              ctx.fill();
+            }
+            if (t < end) requestAnimationFrame(frame);
+            else { done(); canvas.remove(); }
+          }
+          var start = function () { requestAnimationFrame(frame); };
+          img.complete ? start() : img.addEventListener("load", start);
+        };
+        data.src = "moi-dots.png";
+      })();
+    </script>
   </body>
 </html>
